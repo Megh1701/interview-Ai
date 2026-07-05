@@ -4,7 +4,6 @@ import { Form } from "./components/Form";
 import { Results } from "./components/Results";
 import { Toaster } from "./components/ui/sonner";
 import { Routes, Route } from "react-router-dom";
-
 export function App() {
   return (
     <div className="relative flex min-h-screen w-screen items-center justify-center bg-[#ededed] text-foreground overflow-hidden px-4 py-12 md:px-8">
