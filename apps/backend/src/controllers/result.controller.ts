@@ -159,7 +159,9 @@ Make sure you respond ONLY with the JSON object. Do not include any other markdo
     let parsedFeedback: any = null;
 
     try {
-      console.log(`Calling Ollama at ${ollamaUrl}/api/generate with model ${ollamaModel}...`);
+      console.log(
+        `Calling Ollama at ${ollamaUrl}/api/generate with model ${ollamaModel}...`,
+      );
       const response = await axios.post(
         `${ollamaUrl}/api/generate`,
         {
@@ -169,7 +171,7 @@ Make sure you respond ONLY with the JSON object. Do not include any other markdo
           stream: false,
         },
         {
-          timeout: 45000, 
+          timeout: 45000,
         },
       );
 
@@ -179,7 +181,10 @@ Make sure you respond ONLY with the JSON object. Do not include any other markdo
       try {
         parsedFeedback = JSON.parse(responseText);
       } catch (parseError) {
-        console.error("Error parsing Ollama JSON response directly, cleaning up text:", parseError);
+        console.error(
+          "Error parsing Ollama JSON response directly, cleaning up text:",
+          parseError,
+        );
         const cleanJson = responseText
           .replace(/```json/gi, "")
           .replace(/```/g, "")
@@ -187,13 +192,26 @@ Make sure you respond ONLY with the JSON object. Do not include any other markdo
         parsedFeedback = JSON.parse(cleanJson);
       }
     } catch (ollamaError: any) {
-      console.error("Ollama connection/generation failed. Running fallback evaluation generator.", ollamaError.message);
-      
-      const candidateMsgCount = messages.filter(m => m.role === "user").length;
-      const isEnglishSpeaker = messages.some(m => m.role === "user" && m.text.length > 10);
-      
-      const overallScore = Math.min(10, Math.max(4, 6 + Math.min(4, Math.floor(candidateMsgCount / 3))));
-      const technicalScore = Math.min(10, Math.max(4, 5 + Math.min(5, Math.floor(candidateMsgCount / 4))));
+      console.error(
+        "Ollama connection/generation failed. Running fallback evaluation generator.",
+        ollamaError.message,
+      );
+
+      const candidateMsgCount = messages.filter(
+        (m) => m.role === "user",
+      ).length;
+      const isEnglishSpeaker = messages.some(
+        (m) => m.role === "user" && m.text.length > 10,
+      );
+
+      const overallScore = Math.min(
+        10,
+        Math.max(4, 6 + Math.min(4, Math.floor(candidateMsgCount / 3))),
+      );
+      const technicalScore = Math.min(
+        10,
+        Math.max(4, 5 + Math.min(5, Math.floor(candidateMsgCount / 4))),
+      );
       const communicationScore = isEnglishSpeaker ? 8 : 6;
 
       parsedFeedback = {
@@ -202,21 +220,23 @@ Make sure you respond ONLY with the JSON object. Do not include any other markdo
         communicationScore,
         strengths: [
           "Completed the voice call flow successfully",
-          githubSummary !== "No GitHub repositories found." 
-            ? "Provided GitHub portfolio for reference" 
+          githubSummary !== "No GitHub repositories found."
+            ? "Provided GitHub portfolio for reference"
             : "Engaged in interactive technical dialogue",
-          "Demonstrated active listening during questions"
+          "Demonstrated active listening during questions",
         ],
         weaknesses: [
           "Ollama service was offline; complete technical parsing is limited",
-          candidateMsgCount < 4 ? "Brief interview transcript duration" : "Opportunity for deeper technical explanations"
+          candidateMsgCount < 4
+            ? "Brief interview transcript duration"
+            : "Opportunity for deeper technical explanations",
         ],
         feedback: `The candidate completed a conversation session consisting of ${candidateMsgCount} speech exchanges. Since the local Ollama evaluator was offline, a baseline fallback assessment was performed. The candidate demonstrated responsiveness to prompt queries and possesses a linked profile with ${plan?.repos?.length || 0} repositories.`,
         improvementPlan: [
           "Ensure local Ollama service is running for full deep cognitive analysis next time",
           "Elaborate more on design decisions and system tradeoffs in responses",
-          "Practice structured storytelling (STAR method) for technical interview prompts"
-        ]
+          "Practice structured storytelling (STAR method) for technical interview prompts",
+        ],
       };
     }
 
@@ -228,7 +248,9 @@ Make sure you respond ONLY with the JSON object. Do not include any other markdo
     ) {
       finalFeedback +=
         "\n\n### Improvement Plan\n" +
-        parsedFeedback.improvementPlan.map((item: string) => `- ${item}`).join("\n");
+        parsedFeedback.improvementPlan
+          .map((item: string) => `- ${item}`)
+          .join("\n");
     }
 
     const result = await prisma.interviewResult.upsert({

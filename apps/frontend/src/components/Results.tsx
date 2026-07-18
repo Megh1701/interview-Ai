@@ -56,7 +56,9 @@ export const Results = () => {
   useEffect(() => {
     if (!loading) return;
     const interval = setInterval(() => {
-      setLoadingStep((prev) => (prev < loadingSteps.length - 1 ? prev + 1 : prev));
+      setLoadingStep((prev) =>
+        prev < loadingSteps.length - 1 ? prev + 1 : prev,
+      );
     }, 4500);
     return () => clearInterval(interval);
   }, [loading]);
@@ -65,9 +67,12 @@ export const Results = () => {
     if (!id) return;
     try {
       setRestarting(true);
-      const res = await fetch(`${BACKEND_URL}/api/v1/Interviewsession/${id}/restart`, {
-        method: "POST",
-      });
+      const res = await fetch(
+        `${BACKEND_URL}/api/v1/Interviewsession/${id}/restart`,
+        {
+          method: "POST",
+        },
+      );
       if (res.ok) {
         const data = await res.json();
         navigate(`/interview/${data.id}`);
@@ -90,12 +95,15 @@ export const Results = () => {
         setError(null);
 
         // 1. Trigger or retrieve analysis
-        const analyzeRes = await fetch(`${BACKEND_URL}/api/v1/Interviewsession/${id}/analyze`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
+        const analyzeRes = await fetch(
+          `${BACKEND_URL}/api/v1/Interviewsession/${id}/analyze`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
           },
-        });
+        );
 
         if (!analyzeRes.ok) {
           throw new Error("Failed to analyze interview result");
@@ -105,14 +113,19 @@ export const Results = () => {
         setResult(data.result);
 
         // 2. Fetch transcript messages
-        const msgsRes = await fetch(`${BACKEND_URL}/api/v1/Interviewsession/${id}/messages`);
+        const msgsRes = await fetch(
+          `${BACKEND_URL}/api/v1/Interviewsession/${id}/messages`,
+        );
         if (msgsRes.ok) {
           const msgsData = await msgsRes.json();
           setMessages(msgsData.messages || []);
         }
       } catch (err: any) {
         console.error(err);
-        setError(err.message || "An unexpected error occurred during results analysis.");
+        setError(
+          err.message ||
+            "An unexpected error occurred during results analysis.",
+        );
       } finally {
         setLoading(false);
       }
@@ -128,18 +141,22 @@ export const Results = () => {
           <div className="absolute inset-0 rounded-full border-4 border-slate-100 border-t-slate-900 animate-spin" />
           <Activity className="h-8 w-8 text-slate-800 animate-pulse" />
         </div>
-        
+
         <div className="space-y-2">
-          <h3 className="text-xl font-bold text-slate-800">Analyzing Performance</h3>
+          <h3 className="text-xl font-bold text-slate-800">
+            Analyzing Performance
+          </h3>
           <p className="text-sm text-slate-500 font-medium animate-pulse min-h-[20px]">
             {loadingSteps[loadingStep]}
           </p>
         </div>
 
         <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-          <div 
+          <div
             className="bg-slate-900 h-full rounded-full transition-all duration-1000 ease-out"
-            style={{ width: `${((loadingStep + 1) / loadingSteps.length) * 100}%` }}
+            style={{
+              width: `${((loadingStep + 1) / loadingSteps.length) * 100}%`,
+            }}
           />
         </div>
         <p className="text-xs text-slate-400">
@@ -184,13 +201,15 @@ export const Results = () => {
   // Separate improvement plan if it was appended
   const feedbackParts = result.feedback.split("### Improvement Plan");
   const mainFeedback = feedbackParts[0]?.trim();
-  const improvementPlanMarkdown = feedbackParts[1] ? feedbackParts[1].trim() : "";
-  
+  const improvementPlanMarkdown = feedbackParts[1]
+    ? feedbackParts[1].trim()
+    : "";
+
   // Parse markdown lists
   const parsedImprovementPlan = improvementPlanMarkdown
     .split("\n")
-    .map(line => line.replace(/^-\s+/, "").trim())
-    .filter(line => line.length > 0);
+    .map((line) => line.replace(/^-\s+/, "").trim())
+    .filter((line) => line.length > 0);
 
   const getScoreColorClass = (score: number) => {
     if (score >= 8) return "text-emerald-600 bg-emerald-50 border-emerald-200";
@@ -206,7 +225,6 @@ export const Results = () => {
 
   return (
     <div className="w-full max-w-3xl bg-white border border-slate-200/80 shadow-2xl rounded-3xl overflow-hidden p-6 md:p-8 flex flex-col gap-8 relative z-10 transition-all duration-300">
-      
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-100 pb-5 gap-4">
         <div className="flex items-center gap-3">
@@ -221,13 +239,21 @@ export const Results = () => {
               Interview Scorecard
               <Award className="h-5 w-5 text-indigo-500" />
             </h2>
-            <p className="text-xs font-mono text-slate-400 mt-0.5">Session: {result.sessionId}</p>
+            <p className="text-xs font-mono text-slate-400 mt-0.5">
+              Session: {result.sessionId}
+            </p>
           </div>
         </div>
         <div className="text-xs text-slate-400 font-medium md:text-right">
-          Completed: {new Date(result.createdAt).toLocaleDateString(undefined, {
-            dateStyle: "medium"
-          })} at {new Date(result.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          Completed:{" "}
+          {new Date(result.createdAt).toLocaleDateString(undefined, {
+            dateStyle: "medium",
+          })}{" "}
+          at{" "}
+          {new Date(result.createdAt).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
         </div>
       </div>
 
@@ -235,25 +261,40 @@ export const Results = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Overall Score Circle */}
         <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col items-center justify-center relative overflow-hidden group hover:shadow-md transition-shadow">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Overall Rating</span>
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
+            Overall Rating
+          </span>
           <div className="relative w-28 h-28 flex items-center justify-center">
             <svg className="w-full h-full transform -rotate-90">
-              <circle cx="56" cy="56" r="48" className="stroke-slate-200/60" strokeWidth="8" fill="transparent" />
-              <circle 
-                cx="56" 
-                cy="56" 
-                r="48" 
-                className={`${getScoreStrokeClass(result.overallScore)} transition-all duration-1000`} 
-                strokeWidth="8" 
-                fill="transparent" 
+              <circle
+                cx="56"
+                cy="56"
+                r="48"
+                className="stroke-slate-200/60"
+                strokeWidth="8"
+                fill="transparent"
+              />
+              <circle
+                cx="56"
+                cy="56"
+                r="48"
+                className={`${getScoreStrokeClass(result.overallScore)} transition-all duration-1000`}
+                strokeWidth="8"
+                fill="transparent"
                 strokeDasharray={2 * Math.PI * 48}
-                strokeDashoffset={2 * Math.PI * 48 * (1 - result.overallScore / 10)}
+                strokeDashoffset={
+                  2 * Math.PI * 48 * (1 - result.overallScore / 10)
+                }
                 strokeLinecap="round"
               />
             </svg>
             <div className="absolute flex flex-col items-center">
-              <span className="text-3xl font-black text-slate-800 leading-none">{result.overallScore}</span>
-              <span className="text-[10px] text-slate-400 font-bold uppercase">out of 10</span>
+              <span className="text-3xl font-black text-slate-800 leading-none">
+                {result.overallScore}
+              </span>
+              <span className="text-[10px] text-slate-400 font-bold uppercase">
+                out of 10
+              </span>
             </div>
           </div>
         </div>
@@ -261,16 +302,20 @@ export const Results = () => {
         {/* Technical Score */}
         <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col justify-between hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Technical Depth</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+              Technical Depth
+            </span>
             <BookOpen className="h-4 w-4 text-slate-400" />
           </div>
           <div className="my-3">
-            <span className="text-4xl font-black text-slate-800">{result.technicalScore}</span>
+            <span className="text-4xl font-black text-slate-800">
+              {result.technicalScore}
+            </span>
             <span className="text-sm font-semibold text-slate-400">/10</span>
           </div>
           <div className="w-full bg-slate-200/60 h-2 rounded-full overflow-hidden">
-            <div 
-              className="bg-slate-900 h-full rounded-full" 
+            <div
+              className="bg-slate-900 h-full rounded-full"
               style={{ width: `${result.technicalScore * 10}%` }}
             />
           </div>
@@ -279,16 +324,20 @@ export const Results = () => {
         {/* Communication Score */}
         <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col justify-between hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Voice Confidence</span>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+              Voice Confidence
+            </span>
             <Star className="h-4 w-4 text-slate-400" />
           </div>
           <div className="my-3">
-            <span className="text-4xl font-black text-slate-800">{result.communicationScore}</span>
+            <span className="text-4xl font-black text-slate-800">
+              {result.communicationScore}
+            </span>
             <span className="text-sm font-semibold text-slate-400">/10</span>
           </div>
           <div className="w-full bg-slate-200/60 h-2 rounded-full overflow-hidden">
-            <div 
-              className="bg-slate-900 h-full rounded-full" 
+            <div
+              className="bg-slate-900 h-full rounded-full"
               style={{ width: `${result.communicationScore * 10}%` }}
             />
           </div>
@@ -317,13 +366,18 @@ export const Results = () => {
           <ul className="space-y-3">
             {Array.isArray(result.strengths) && result.strengths.length > 0 ? (
               result.strengths.map((str, idx) => (
-                <li key={idx} className="flex gap-2.5 items-start text-xs md:text-sm text-slate-700 leading-relaxed">
+                <li
+                  key={idx}
+                  className="flex gap-2.5 items-start text-xs md:text-sm text-slate-700 leading-relaxed"
+                >
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 mt-2" />
                   {str}
                 </li>
               ))
             ) : (
-              <li className="text-sm text-slate-400 italic">No specific strengths listed.</li>
+              <li className="text-sm text-slate-400 italic">
+                No specific strengths listed.
+              </li>
             )}
           </ul>
         </div>
@@ -335,15 +389,21 @@ export const Results = () => {
             Areas to Improve
           </h4>
           <ul className="space-y-3">
-            {Array.isArray(result.weaknesses) && result.weaknesses.length > 0 ? (
+            {Array.isArray(result.weaknesses) &&
+            result.weaknesses.length > 0 ? (
               result.weaknesses.map((weak, idx) => (
-                <li key={idx} className="flex gap-2.5 items-start text-xs md:text-sm text-slate-700 leading-relaxed">
+                <li
+                  key={idx}
+                  className="flex gap-2.5 items-start text-xs md:text-sm text-slate-700 leading-relaxed"
+                >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-2" />
                   {weak}
                 </li>
               ))
             ) : (
-              <li className="text-sm text-slate-400 italic">No developmental areas listed.</li>
+              <li className="text-sm text-slate-400 italic">
+                No developmental areas listed.
+              </li>
             )}
           </ul>
         </div>
@@ -447,7 +507,6 @@ export const Results = () => {
           Retake Interview
         </button>
       </div>
-
     </div>
   );
 };

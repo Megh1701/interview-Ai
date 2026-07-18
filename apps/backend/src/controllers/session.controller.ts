@@ -276,7 +276,9 @@ export const uploadRecording = async (
       return res.status(404).json({ error: "Session not found" });
     }
 
-    console.log(`Uploading recording to Cloudinary for session ${id} from path ${file.path}...`);
+    console.log(
+      `Uploading recording to Cloudinary for session ${id} from path ${file.path}...`,
+    );
 
     const result = await cloudinary.uploader.upload(file.path, {
       resource_type: "video",
@@ -305,7 +307,8 @@ export const uploadRecording = async (
     if (file && fs.existsSync(file.path)) {
       fs.unlinkSync(file.path);
     }
-    res.status(500).json({ error: "Failed to upload recording: " + error.message });
+    res
+      .status(500)
+      .json({ error: "Failed to upload recording: " + error.message });
   }
 };
-

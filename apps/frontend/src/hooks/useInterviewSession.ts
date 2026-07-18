@@ -318,7 +318,9 @@ export const useInterviewSession = (id: string | undefined) => {
       );
 
       if (recordingBlob) {
-        console.log("Uploading screen recording blob to Cloudinary via backend...");
+        console.log(
+          "Uploading screen recording blob to Cloudinary via backend...",
+        );
         const formData = new FormData();
         formData.append("recording", recordingBlob, "recording.webm");
 
@@ -333,7 +335,9 @@ export const useInterviewSession = (id: string | undefined) => {
         if (uploadResponse.ok) {
           console.log("Recording uploaded successfully to Cloudinary");
         } else {
-          console.error("Failed to upload recording to backend Cloudinary endpoint");
+          console.error(
+            "Failed to upload recording to backend Cloudinary endpoint",
+          );
         }
       }
 

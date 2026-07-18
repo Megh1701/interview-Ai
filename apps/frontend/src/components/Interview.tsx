@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useInterviewSession } from "../hooks/useInterviewSession";
+import { useFaceTracking } from "../hooks/useFaceTracking";
 import {
   Play,
   Square,
@@ -30,6 +31,9 @@ export const Interview = () => {
     localStream,
   } = useInterviewSession(id);
 
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useFaceTracking(videoRef, status === "running");
+
   useEffect(() => {
     if (status === "completed" && id) {
       navigate(`/interview/${id}/result`);
@@ -44,6 +48,7 @@ export const Interview = () => {
         <div className="fixed bottom-6 right-6 w-44 h-44 rounded-2xl overflow-hidden border-4 border-white shadow-2xl z-50 bg-slate-950 aspect-square animate-in fade-in zoom-in duration-300">
           <video
             ref={(el) => {
+              videoRef.current = el;
               if (el) el.srcObject = localStream;
             }}
             autoPlay
@@ -149,7 +154,6 @@ export const Interview = () => {
               </p>
             </div>
           </div>
-
 
           <button
             onClick={stopInterview}
