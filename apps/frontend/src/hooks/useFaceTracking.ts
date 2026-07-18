@@ -1,13 +1,10 @@
 import { useEffect } from "react";
-import {
-  FaceLandmarker,
-  FilesetResolver,
-} from "@mediapipe/tasks-vision";
+import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { toast } from "sonner";
 
 export function useFaceTracking(
   videoRef: React.RefObject<HTMLVideoElement | null>,
-  isActive: boolean
+  isActive: boolean,
 ) {
   useEffect(() => {
     if (!isActive) return;
@@ -31,7 +28,9 @@ export function useFaceTracking(
           if (faceDetected) {
             toast.success("Face detected ✅", { id: "face-detection" });
           } else {
-            toast.error("Please look at the screen! Face not detected. ⚠️", { id: "face-detection" });
+            toast.error("Please look at the screen! Face not detected. ⚠️", {
+              id: "face-detection",
+            });
             toast.dismiss("face-direction");
           }
           lastFaceDetected = faceDetected;
@@ -42,8 +41,6 @@ export function useFaceTracking(
         }
 
         if (result.faceLandmarks.length > 0) {
-
-
           const landmarks = result.faceLandmarks[0];
           if (!landmarks) return;
 
@@ -76,7 +73,10 @@ export function useFaceTracking(
               toast.dismiss("face-direction");
             } else {
               const cleanDir = direction.toLowerCase().replace("looking ", "");
-              toast.warning(`Please look at the screen (looking ${cleanDir}) ⚠️`, { id: "face-direction" });
+              toast.warning(
+                `Please look at the screen (looking ${cleanDir}) ⚠️`,
+                { id: "face-direction" },
+              );
             }
             lastDirection = direction;
           }
@@ -106,7 +106,7 @@ export function useFaceTracking(
         console.log(settings.displaySurface);
 
         const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm"
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm",
         );
 
         faceLandmarker = await FaceLandmarker.createFromOptions(vision, {

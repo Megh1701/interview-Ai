@@ -155,7 +155,6 @@ export const Interview = () => {
             </div>
           </div>
 
-
           <button
             onClick={stopInterview}
             disabled={isLoading}
