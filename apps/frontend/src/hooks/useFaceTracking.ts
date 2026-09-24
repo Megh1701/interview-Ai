@@ -88,23 +88,6 @@ export function useFaceTracking(
 
     (async () => {
       try {
-        const screenStream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            displaySurface: "monitor",
-          },
-          audio: true,
-        });
-
-        const videoTrack = screenStream.getVideoTracks()[0];
-
-        if (!videoTrack) {
-          console.log("No video track found");
-          return;
-        }
-
-        const settings = videoTrack.getSettings();
-        console.log(settings.displaySurface);
-
         const vision = await FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm",
         );

@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import fs from "fs";
 import axios from "axios";
-import cloudinary from "../config/cloudinary.ts";
+import cloudinary, { ensureCloudinaryConfig } from "../config/cloudinary.ts";
 import { PDFParse } from "pdf-parse";
 import { prisma } from "../config/database.ts";
 
@@ -66,6 +66,34 @@ export const startSession = async (
     id: session.id,
   });
 };
+
+export const getSession = async (
+  req: Request,
+  res: Response,
+): Promise<any> => {
+  const id = req.params.id as string;
+  try {
+    const session = await prisma.interviewSession.findUnique({
+      where: { id },
+    });
+    if (!session) {
+      return res.status(404).json({ error: "Session not found" });
+    }
+    res.json({
+      status: "success",
+      session: {
+        id: session.id,
+        githubUrl: session.githubUrl,
+        plan: session.InterviePlan,
+        resumeText: session.resumeText,
+      },
+    });
+  } catch (error) {
+    console.error("Error fetching session:", error);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+};
+
 
 export const negotiateSession = async (
   req: Request,
@@ -159,7 +187,7 @@ export const stopSession = async (
   res: Response,
 ): Promise<any> => {
   const id = req.params.id as string;
-  const { messages } = req.body;
+  const { messages, warnings } = req.body;
 
   try {
     const session = await prisma.interviewSession.findUnique({
@@ -177,6 +205,16 @@ export const stopSession = async (
           role: m.role,
           text: m.text,
         })),
+      });
+    }
+
+    if (typeof warnings === "number" && warnings > 0) {
+      await prisma.conversationMessage.create({
+        data: {
+          sessionId: id,
+          role: "system",
+          text: `PROCTORING_WARNINGS: ${warnings}`,
+        },
       });
     }
 
@@ -253,16 +291,147 @@ export const restartSession = async (
   }
 };
 
+const isCloudinaryConfigured = () => {
+  const { cloudName, apiKey, apiSecret } = ensureCloudinaryConfig();
+  return Boolean(cloudName && apiKey && apiSecret);
+};
+
 export const uploadRecording = async (
   req: Request,
   res: Response,
 ): Promise<any> => {
   const id = req.params.id as string;
-  const file = req.file;
+  const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
 
-  if (!file) {
-    return res.status(400).json({ error: "No recording file uploaded" });
+  const recordingFile = files?.recording?.[0];
+  const webcamFile = files?.webcam?.[0];
+
+  console.log(`📁 Upload endpoint hit for session ${id}:`);
+  if (recordingFile) {
+    console.log(`   Screen recording: ${recordingFile.originalname}, ${recordingFile.size} bytes, mimetype: ${recordingFile.mimetype}`);
   }
+  if (webcamFile) {
+    console.log(`   Webcam recording: ${webcamFile.originalname}, ${webcamFile.size} bytes, mimetype: ${webcamFile.mimetype}`);
+  }
+
+  if (!recordingFile && !webcamFile) {
+    return res.status(400).json({ error: "No recording files uploaded" });
+  }
+
+  const cleanFile = (filePath: string) => {
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    } catch (err) {
+      console.warn(`Failed to clean up file ${filePath}:`, err);
+    }
+  };
+
+  const cleanFiles = () => {
+    if (recordingFile) cleanFile(recordingFile.path);
+    if (webcamFile) cleanFile(webcamFile.path);
+  };
+
+  if (!isCloudinaryConfigured()) {
+    cleanFiles();
+    return res.status(503).json({
+      error:
+        "Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in your backend .env file.",
+    });
+  }
+
+  // Helper: upload a single file directly to Cloudinary REST API with signature
+  const uploadToCloudinary = async (
+    filePath: string,
+    publicId: string,
+    label: string,
+    retries = 2,
+  ): Promise<string | undefined> => {
+    if (!fs.existsSync(filePath)) {
+      console.error(`❌ ${label}: File does not exist at ${filePath}`);
+      return undefined;
+    }
+
+    const fileSize = fs.statSync(filePath).size;
+    if (fileSize < 100) {
+      console.warn(`${label} too small (${fileSize} bytes), skipping upload`);
+      cleanFile(filePath);
+      return undefined;
+    }
+
+    const { cloudName, apiKey, apiSecret } = ensureCloudinaryConfig();
+    console.log(
+      `☁️  Uploading ${label} to Cloudinary for session ${id} (${(fileSize / (1024 * 1024)).toFixed(2)} MB, ${fileSize} bytes)...`,
+    );
+
+    for (let attempt = 1; attempt <= retries + 1; attempt++) {
+      try {
+        const timestamp = Math.round(Date.now() / 1000);
+        const folder = "interview-recordings";
+
+        const paramsToSign = {
+          folder,
+          overwrite: "true",
+          public_id: publicId,
+          timestamp,
+        };
+
+        const signature = cloudinary.utils.api_sign_request(
+          paramsToSign,
+          apiSecret,
+        );
+
+        const fileData = fs.readFileSync(filePath);
+        const file = new File([fileData], `${publicId}.webm`, { type: "video/webm" });
+
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("api_key", apiKey);
+        formData.append("timestamp", timestamp.toString());
+        formData.append("signature", signature);
+        formData.append("folder", folder);
+        formData.append("public_id", publicId);
+        formData.append("overwrite", "true");
+
+        const uploadRes = await fetch(
+          `https://api.cloudinary.com/v1_1/${cloudName}/video/upload`,
+          {
+            method: "POST",
+            body: formData,
+          },
+        );
+
+        const json = (await uploadRes.json()) as any;
+        if (uploadRes.ok && json.secure_url) {
+          console.log(`✅ ${label} uploaded successfully: ${json.secure_url}`);
+          cleanFile(filePath);
+          return json.secure_url;
+        } else {
+          console.error(
+            `❌ ${label} upload attempt ${attempt}/${retries + 1} failed:`,
+            json.error?.message || JSON.stringify(json),
+          );
+          if (attempt > retries) {
+            cleanFile(filePath);
+            return undefined;
+          }
+        }
+      } catch (uploadError: any) {
+        console.error(
+          `❌ ${label} upload attempt ${attempt}/${retries + 1} network error:`,
+          uploadError?.message || uploadError,
+        );
+        if (attempt > retries) {
+          cleanFile(filePath);
+          return undefined;
+        }
+      }
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+    cleanFile(filePath);
+    return undefined;
+  };
 
   try {
     const session = await prisma.interviewSession.findUnique({
@@ -270,45 +439,59 @@ export const uploadRecording = async (
     });
 
     if (!session) {
-      if (fs.existsSync(file.path)) {
-        fs.unlinkSync(file.path);
-      }
+      cleanFiles();
       return res.status(404).json({ error: "Session not found" });
     }
 
-    console.log(
-      `Uploading recording to Cloudinary for session ${id} from path ${file.path}...`,
-    );
-
-    const result = await cloudinary.uploader.upload(file.path, {
-      resource_type: "video",
-      folder: "interview-recordings",
-      public_id: `session_${id}`,
-    });
-
-    if (fs.existsSync(file.path)) {
-      fs.unlinkSync(file.path);
-    }
-
-    const updatedSession = await prisma.interviewSession.update({
-      where: { id },
-      data: {
-        videoUrl: result.secure_url,
-      },
-    });
-
     res.json({
-      status: "success",
-      videoUrl: result.secure_url,
-      session: updatedSession,
+      status: "processing",
+      message: "Recordings received, uploading to Cloudinary in background.",
     });
+
+    (async () => {
+      try {
+        let videoUrl: string | undefined = undefined;
+        let webcamUrl: string | undefined = undefined;
+
+        if (recordingFile) {
+          videoUrl = await uploadToCloudinary(
+            recordingFile.path,
+            `session_${id}_screen`,
+            "Screen recording",
+          );
+        }
+
+        if (webcamFile) {
+          webcamUrl = await uploadToCloudinary(
+            webcamFile.path,
+            `session_${id}_webcam`,
+            "Webcam recording",
+          );
+        }
+
+        if (videoUrl || webcamUrl) {
+          await prisma.interviewSession.update({
+            where: { id },
+            data: {
+              ...(videoUrl && { videoUrl }),
+              ...(webcamUrl && { webcamUrl }),
+            },
+          });
+          console.log(`🎉 Background Cloudinary upload complete for session ${id}!`);
+        } else {
+          console.warn(`⚠️ Background upload completed for session ${id} but no Cloudinary URLs were generated.`);
+        }
+      } catch (bgError: any) {
+        console.error(`❌ Error in background Cloudinary upload task:`, bgError?.message || bgError);
+      } finally {
+        cleanFiles();
+      }
+    })();
   } catch (error: any) {
-    console.error("Error uploading to Cloudinary:", error);
-    if (file && fs.existsSync(file.path)) {
-      fs.unlinkSync(file.path);
+    console.error("Error in uploadRecording controller:", error?.message);
+    cleanFiles();
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Internal server error" });
     }
-    res
-      .status(500)
-      .json({ error: "Failed to upload recording: " + error.message });
   }
 };

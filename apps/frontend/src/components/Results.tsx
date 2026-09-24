@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { BACKEND_URL } from "@/lib/config";
 import {
@@ -13,6 +13,15 @@ import {
   Star,
   Activity,
   FileText,
+  ChevronDown,
+  ChevronUp,
+  Mic,
+  Target,
+  TrendingUp,
+  Sparkles,
+  BarChart3,
+  Lightbulb,
+  ArrowUpRight,
 } from "lucide-react";
 
 interface ResultData {
@@ -34,6 +43,163 @@ interface Message {
   createdAt: string;
 }
 
+interface ScoreReasons {
+  overall: string;
+  technical: string;
+  communication: string;
+  generalAssessment: string;
+  improvementPlan: string[];
+}
+
+// Parse the structured feedback into per-score reasons
+function parseScoreReasons(feedback: string): ScoreReasons {
+  const result: ScoreReasons = {
+    overall: "",
+    technical: "",
+    communication: "",
+    generalAssessment: "",
+    improvementPlan: [],
+  };
+
+  if (!feedback) return result;
+
+  const overallMatch = feedback.match(
+    /### Overall Score Reason\n([\s\S]*?)(?=###|$)/,
+  );
+  if (overallMatch) {
+    result.overall = overallMatch[1]!.trim();
+  }
+
+  const technicalMatch = feedback.match(
+    /### Technical Score Reason\n([\s\S]*?)(?=###|$)/,
+  );
+  if (technicalMatch) {
+    result.technical = technicalMatch[1]!.trim();
+  }
+
+  const communicationMatch = feedback.match(
+    /### Voice Confidence Score Reason\n([\s\S]*?)(?=###|$)/,
+  );
+  if (communicationMatch) {
+    result.communication = communicationMatch[1]!.trim();
+  }
+
+  const assessmentMatch = feedback.match(
+    /### General Assessment\n([\s\S]*?)(?=### Improvement Plan|$)/,
+  );
+  if (assessmentMatch) {
+    result.generalAssessment = assessmentMatch[1]!.trim();
+  } else {
+    const hasStructured =
+      feedback.includes("### Overall Score Reason") ||
+      feedback.includes("### Technical Score Reason") ||
+      feedback.includes("### Voice Confidence Score Reason");
+    if (!hasStructured) {
+      const parts = feedback.split("### Improvement Plan");
+      result.generalAssessment = parts[0]?.trim() || "";
+    }
+  }
+
+  const planMatch = feedback.match(/### Improvement Plan\n([\s\S]*?)$/);
+  if (planMatch) {
+    result.improvementPlan = planMatch[1]!
+      .split("\n")
+      .map((line) => line.replace(/^-\s+/, "").trim())
+      .filter((line) => line.length > 0);
+  }
+
+  return result;
+}
+
+// Score color utility
+function getScoreColor(score: number): { text: string; bg: string; border: string; glow: string; ring: string } {
+  if (score >= 8) return { text: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/20", glow: "shadow-emerald-500/5", ring: "#34d399" };
+  if (score >= 6) return { text: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/20", glow: "shadow-amber-500/5", ring: "#fbbf24" };
+  if (score >= 4) return { text: "text-orange-400", bg: "bg-orange-500/10", border: "border-orange-500/20", glow: "shadow-orange-500/5", ring: "#fb923c" };
+  return { text: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/20", glow: "shadow-red-500/5", ring: "#f87171" };
+}
+
+function getScoreLabel(score: number): string {
+  if (score >= 9) return "Exceptional";
+  if (score >= 8) return "Strong";
+  if (score >= 6) return "Competent";
+  if (score >= 4) return "Developing";
+  if (score >= 2) return "Needs Work";
+  return "Critical";
+}
+
+// Animated counter hook
+function useAnimatedCounter(target: number, duration: number = 1200, delay: number = 0): number {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      const start = performance.now();
+      const animate = (now: number) => {
+        const elapsed = now - start;
+        const progress = Math.min(elapsed / duration, 1);
+        // ease-out cubic
+        const eased = 1 - Math.pow(1 - progress, 3);
+        setValue(Math.round(eased * target * 10) / 10);
+        if (progress < 1) requestAnimationFrame(animate);
+      };
+      requestAnimationFrame(animate);
+    }, delay);
+    return () => clearTimeout(timeout);
+  }, [target, duration, delay]);
+  return value;
+}
+
+// Animated circular ring
+function ScoreRing({ score, size = 120, strokeWidth = 7, delay = 0 }: { score: number; size?: number; strokeWidth?: number; delay?: number }) {
+  const [progress, setProgress] = useState(0);
+  const colors = getScoreColor(score);
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const animatedScore = useAnimatedCounter(score, 1200, delay);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setProgress(score / 10);
+    }, delay + 100);
+    return () => clearTimeout(timeout);
+  }, [score, delay]);
+
+  return (
+    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+      <svg className="w-full h-full transform -rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          className="stroke-[#1a1a1a]"
+          strokeWidth={strokeWidth}
+          fill="transparent"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={colors.ring}
+          strokeWidth={strokeWidth}
+          fill="transparent"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - progress)}
+          strokeLinecap="round"
+          style={{ transition: "stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1)", filter: `drop-shadow(0 0 6px ${colors.ring}40)` }}
+        />
+      </svg>
+      <div className="absolute flex flex-col items-center">
+        <span className={`text-3xl font-bold tracking-tight leading-none ${colors.text}`}>
+          {Math.round(animatedScore)}
+        </span>
+        <span className="text-[9px] text-zinc-500 font-mono uppercase mt-1">
+          out of 10
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export const Results = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -44,15 +210,30 @@ export const Results = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  const [expandedScores, setExpandedScores] = useState<{
+    overall: boolean;
+    technical: boolean;
+    communication: boolean;
+  }>({
+    overall: false,
+    technical: false,
+    communication: false,
+  });
+
+  const toggleScore = (key: "overall" | "technical" | "communication") => {
+    setExpandedScores((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const loadingSteps = [
     "Retrieving voice interview transcript...",
     "Correlating resume details and GitHub repositories...",
     "Running AI evaluation and scoring with Ollama Qwen...",
+    "Analyzing voice confidence and communication patterns...",
     "Structuring feedback report and final assessment...",
   ];
 
-  // Rotate loading steps for visual appeal while backend is calculating
   useEffect(() => {
     if (!loading) return;
     const interval = setInterval(() => {
@@ -62,6 +243,12 @@ export const Results = () => {
     }, 4500);
     return () => clearInterval(interval);
   }, [loading]);
+
+  useEffect(() => {
+    if (!loading && result) {
+      setTimeout(() => setMounted(true), 100);
+    }
+  }, [loading, result]);
 
   const handleRetake = async () => {
     if (!id) return;
@@ -94,7 +281,6 @@ export const Results = () => {
         setLoading(true);
         setError(null);
 
-        // 1. Trigger or retrieve analysis
         const analyzeRes = await fetch(
           `${BACKEND_URL}/api/v1/Interviewsession/${id}/analyze`,
           {
@@ -112,7 +298,6 @@ export const Results = () => {
         const data = await analyzeRes.json();
         setResult(data.result);
 
-        // 2. Fetch transcript messages
         const msgsRes = await fetch(
           `${BACKEND_URL}/api/v1/Interviewsession/${id}/messages`,
         );
@@ -124,7 +309,7 @@ export const Results = () => {
         console.error(err);
         setError(
           err.message ||
-            "An unexpected error occurred during results analysis.",
+          "An unexpected error occurred during results analysis.",
         );
       } finally {
         setLoading(false);
@@ -134,61 +319,63 @@ export const Results = () => {
     fetchAndAnalyze();
   }, [id]);
 
+  // ─── LOADING STATE ───
   if (loading) {
     return (
-      <div className="w-full max-w-xl bg-white border border-slate-200/80 shadow-2xl rounded-3xl p-8 flex flex-col items-center justify-center gap-6 relative z-10 text-center animate-in fade-in zoom-in-95 duration-300">
+      <div className="w-full max-w-xl bg-[#0a0a0a] border border-[#1a1a1a] rounded-2xl p-10 flex flex-col items-center justify-center gap-7 relative z-10 text-center animate-in fade-in zoom-in-95 duration-300">
         <div className="relative w-24 h-24 flex items-center justify-center">
-          <div className="absolute inset-0 rounded-full border-4 border-slate-100 border-t-slate-900 animate-spin" />
-          <Activity className="h-8 w-8 text-slate-800 animate-pulse" />
+          <div className="absolute inset-0 rounded-full border-2 border-[#1a1a1a] border-t-white animate-spin" />
+          <Activity className="h-8 w-8 text-white animate-pulse" />
         </div>
 
-        <div className="space-y-2">
-          <h3 className="text-xl font-bold text-slate-800">
-            Analyzing Performance
+        <div className="space-y-2.5">
+          <h3 className="text-xl font-semibold tracking-tight text-white">
+            Evaluating Performance
           </h3>
-          <p className="text-sm text-slate-500 font-medium animate-pulse min-h-[20px]">
+          <p className="text-xs text-zinc-400 font-mono animate-pulse min-h-[20px] max-w-sm mx-auto">
             {loadingSteps[loadingStep]}
           </p>
         </div>
 
-        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+        <div className="w-full max-w-xs bg-[#141414] border border-[#1a1a1a] h-1.5 rounded-full overflow-hidden">
           <div
-            className="bg-slate-900 h-full rounded-full transition-all duration-1000 ease-out"
+            className="bg-white h-full rounded-full transition-all duration-1000 ease-out"
             style={{
               width: `${((loadingStep + 1) / loadingSteps.length) * 100}%`,
             }}
           />
         </div>
-        <p className="text-xs text-slate-400">
-          This may take a moment depending on Ollama's local response time.
+        <p className="text-[11px] text-zinc-600 font-mono">
+          Vercel AI Engine • Evaluating audio transcript & repository metrics
         </p>
       </div>
     );
   }
 
+  // ─── ERROR STATE ───
   if (error || !result) {
     return (
-      <div className="w-full max-w-lg bg-white border border-slate-200/80 shadow-2xl rounded-3xl p-8 flex flex-col items-center justify-center gap-6 relative z-10 text-center">
-        <div className="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center shadow-inner">
-          <AlertTriangle className="h-8 w-8" />
+      <div className="w-full max-w-lg bg-[#0a0a0a] border border-[#1a1a1a] rounded-2xl p-8 flex flex-col items-center justify-center gap-6 relative z-10 text-center">
+        <div className="w-14 h-14 bg-red-950/30 text-red-400 border border-red-900/50 rounded-full flex items-center justify-center">
+          <AlertTriangle className="h-7 w-7" />
         </div>
         <div className="space-y-2">
-          <h3 className="text-xl font-bold text-slate-800">Analysis Failed</h3>
-          <p className="text-sm text-slate-500 leading-relaxed">
+          <h3 className="text-xl font-semibold text-white tracking-tight">Analysis Failed</h3>
+          <p className="text-xs text-zinc-400 leading-relaxed font-mono max-w-sm">
             {error || "Could not retrieve the result report."}
           </p>
         </div>
-        <div className="flex gap-4 w-full">
+        <div className="flex gap-3 w-full">
           <Link
             to="/"
-            className="flex-1 flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3.5 px-6 rounded-xl transition-all duration-200 cursor-pointer text-sm"
+            className="flex-1 flex items-center justify-center gap-2 bg-[#141414] hover:bg-[#1a1a1a] text-zinc-300 border border-[#1a1a1a] font-medium py-3 px-5 rounded-xl transition-all duration-200 cursor-pointer text-xs"
           >
             <Home className="h-4 w-4" />
             Home
           </Link>
           <button
             onClick={() => window.location.reload()}
-            className="flex-1 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-6 rounded-xl transition-all duration-200 cursor-pointer text-sm"
+            className="flex-1 flex items-center justify-center gap-2 bg-white hover:bg-zinc-200 text-black font-semibold py-3 px-5 rounded-xl transition-all duration-200 cursor-pointer text-xs"
           >
             <RefreshCw className="h-4 w-4" />
             Retry Analysis
@@ -198,306 +385,352 @@ export const Results = () => {
     );
   }
 
-  // Separate improvement plan if it was appended
-  const feedbackParts = result.feedback.split("### Improvement Plan");
-  const mainFeedback = feedbackParts[0]?.trim();
-  const improvementPlanMarkdown = feedbackParts[1]
-    ? feedbackParts[1].trim()
-    : "";
-
-  // Parse markdown lists
-  const parsedImprovementPlan = improvementPlanMarkdown
-    .split("\n")
-    .map((line) => line.replace(/^-\s+/, "").trim())
-    .filter((line) => line.length > 0);
-
-  const getScoreColorClass = (score: number) => {
-    if (score >= 8) return "text-emerald-600 bg-emerald-50 border-emerald-200";
-    if (score >= 6) return "text-amber-600 bg-amber-50 border-amber-200";
-    return "text-rose-600 bg-rose-50 border-rose-200";
-  };
-
-  const getScoreStrokeClass = (score: number) => {
-    if (score >= 8) return "stroke-emerald-500";
-    if (score >= 6) return "stroke-amber-500";
-    return "stroke-rose-500";
-  };
+  const scoreReasons = parseScoreReasons(result.feedback);
+  const overallColors = getScoreColor(result.overallScore);
+  const technicalColors = getScoreColor(result.technicalScore);
+  const communicationColors = getScoreColor(result.communicationScore);
 
   return (
-    <div className="w-full max-w-3xl bg-white border border-slate-200/80 shadow-2xl rounded-3xl overflow-hidden p-6 md:p-8 flex flex-col gap-8 relative z-10 transition-all duration-300">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-100 pb-5 gap-4">
+    <div
+      className={`w-full max-w-4xl bg-[#0a0a0a] border border-[#1a1a1a] rounded-2xl overflow-hidden flex flex-col relative z-10 font-sans transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
+    >
+      {/* ═══ HEADER ═══ */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between px-6 md:px-8 py-5 border-b border-[#141414] bg-[#080808]">
         <div className="flex items-center gap-3">
           <Link
             to="/"
-            className="p-2 hover:bg-slate-100 rounded-full text-slate-500 hover:text-slate-700 transition-colors"
+            className="p-2 bg-[#111] border border-[#1a1a1a] hover:bg-[#1a1a1a] hover:border-[#333] rounded-lg text-zinc-500 hover:text-white transition-all duration-200"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h2 className="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2">
-              Interview Scorecard
-              <Award className="h-5 w-5 text-indigo-500" />
+            <h2 className="text-lg font-semibold text-white tracking-tight flex items-center gap-2">
+              Interview Evaluation Scorecard
+              <Award className="h-4 w-4 text-zinc-500" />
             </h2>
-            <p className="text-xs font-mono text-slate-400 mt-0.5">
-              Session: {result.sessionId}
+            <p className="text-[11px] font-mono text-zinc-600 mt-0.5">
+              ID: {result.sessionId}
             </p>
           </div>
         </div>
-        <div className="text-xs text-slate-400 font-medium md:text-right">
-          Completed:{" "}
-          {new Date(result.createdAt).toLocaleDateString(undefined, {
-            dateStyle: "medium",
-          })}{" "}
-          at{" "}
-          {new Date(result.createdAt).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
+        <div className="text-[11px] font-mono text-zinc-500 md:text-right mt-2 md:mt-0 flex items-center gap-2 md:justify-end">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111] border border-[#1a1a1a]">
+            Completed:{" "}
+            {new Date(result.createdAt).toLocaleDateString(undefined, {
+              dateStyle: "medium",
+            })}{" "}
+            at{" "}
+            {new Date(result.createdAt).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </span>
         </div>
       </div>
 
-      {/* Metrics Section */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Overall Score Circle */}
-        <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col items-center justify-center relative overflow-hidden group hover:shadow-md transition-shadow">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-            Overall Rating
-          </span>
-          <div className="relative w-28 h-28 flex items-center justify-center">
-            <svg className="w-full h-full transform -rotate-90">
-              <circle
-                cx="56"
-                cy="56"
-                r="48"
-                className="stroke-slate-200/60"
-                strokeWidth="8"
-                fill="transparent"
-              />
-              <circle
-                cx="56"
-                cy="56"
-                r="48"
-                className={`${getScoreStrokeClass(result.overallScore)} transition-all duration-1000`}
-                strokeWidth="8"
-                fill="transparent"
-                strokeDasharray={2 * Math.PI * 48}
-                strokeDashoffset={
-                  2 * Math.PI * 48 * (1 - result.overallScore / 10)
-                }
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="absolute flex flex-col items-center">
-              <span className="text-3xl font-black text-slate-800 leading-none">
-                {result.overallScore}
+      {/* ═══ SCORE CARDS ═══ */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-0 border-b border-[#141414]">
+
+        {/* Overall Score */}
+        <div className="flex flex-col border-b md:border-b-0 md:border-r border-[#141414]">
+          <div className="flex-1 p-6 flex flex-col items-center justify-center gap-3">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Target className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
+                Overall Rating
               </span>
-              <span className="text-[10px] text-slate-400 font-bold uppercase">
-                out of 10
+            </div>
+            <ScoreRing score={result.overallScore} size={130} delay={200} />
+            <div className="flex flex-col items-center gap-1">
+              <span className={`text-[10px] font-mono ${overallColors.text} px-2 py-0.5 rounded-full ${overallColors.bg} ${overallColors.border} border`}>
+                {getScoreLabel(result.overallScore)}
               </span>
             </div>
           </div>
+          {scoreReasons.overall && (
+            <div className="border-t border-[#141414]">
+              <button
+                onClick={() => toggleScore("overall")}
+                className="w-full flex items-center justify-between px-5 py-2.5 text-[11px] font-mono cursor-pointer transition-all duration-200 text-zinc-500 hover:text-white hover:bg-[#111]"
+              >
+                <span className="flex items-center gap-1.5">
+                  <BarChart3 className="h-3 w-3" />
+                  Score Breakdown
+                </span>
+                {expandedScores.overall ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <div
+                className="overflow-hidden transition-all duration-300 ease-in-out"
+                style={{ maxHeight: expandedScores.overall ? "400px" : "0px", opacity: expandedScores.overall ? 1 : 0 }}
+              >
+                <div className="px-5 py-3.5 text-xs text-zinc-300 leading-relaxed bg-[#080808] border-t border-[#111] font-sans">
+                  {scoreReasons.overall}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Technical Score */}
-        <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Technical Depth
-            </span>
-            <BookOpen className="h-4 w-4 text-slate-400" />
+        <div className="flex flex-col border-b md:border-b-0 md:border-r border-[#141414]">
+          <div className="flex-1 p-6 flex flex-col items-center justify-center gap-3">
+            <div className="flex items-center gap-1.5 mb-1">
+              <BookOpen className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
+                Technical Depth
+              </span>
+            </div>
+            <ScoreRing score={result.technicalScore} size={130} delay={400} />
+            <div className="flex flex-col items-center gap-1">
+              <span className={`text-[10px] font-mono ${technicalColors.text} px-2 py-0.5 rounded-full ${technicalColors.bg} ${technicalColors.border} border`}>
+                {getScoreLabel(result.technicalScore)}
+              </span>
+            </div>
           </div>
-          <div className="my-3">
-            <span className="text-4xl font-black text-slate-800">
-              {result.technicalScore}
-            </span>
-            <span className="text-sm font-semibold text-slate-400">/10</span>
-          </div>
-          <div className="w-full bg-slate-200/60 h-2 rounded-full overflow-hidden">
-            <div
-              className="bg-slate-900 h-full rounded-full"
-              style={{ width: `${result.technicalScore * 10}%` }}
-            />
-          </div>
+          {scoreReasons.technical && (
+            <div className="border-t border-[#141414]">
+              <button
+                onClick={() => toggleScore("technical")}
+                className="w-full flex items-center justify-between px-5 py-2.5 text-[11px] font-mono cursor-pointer transition-all duration-200 text-zinc-500 hover:text-white hover:bg-[#111]"
+              >
+                <span className="flex items-center gap-1.5">
+                  <BarChart3 className="h-3 w-3" />
+                  Score Breakdown
+                </span>
+                {expandedScores.technical ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <div
+                className="overflow-hidden transition-all duration-300 ease-in-out"
+                style={{ maxHeight: expandedScores.technical ? "400px" : "0px", opacity: expandedScores.technical ? 1 : 0 }}
+              >
+                <div className="px-5 py-3.5 text-xs text-zinc-300 leading-relaxed bg-[#080808] border-t border-[#111] font-sans">
+                  {scoreReasons.technical}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Communication Score */}
-        <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Voice Confidence
-            </span>
-            <Star className="h-4 w-4 text-slate-400" />
+        {/* Communication / Voice Score */}
+        <div className="flex flex-col">
+          <div className="flex-1 p-6 flex flex-col items-center justify-center gap-3">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Mic className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
+                Voice Confidence
+              </span>
+            </div>
+            <ScoreRing score={result.communicationScore} size={130} delay={600} />
+            <div className="flex flex-col items-center gap-1">
+              <span className={`text-[10px] font-mono ${communicationColors.text} px-2 py-0.5 rounded-full ${communicationColors.bg} ${communicationColors.border} border`}>
+                {getScoreLabel(result.communicationScore)}
+              </span>
+            </div>
           </div>
-          <div className="my-3">
-            <span className="text-4xl font-black text-slate-800">
-              {result.communicationScore}
-            </span>
-            <span className="text-sm font-semibold text-slate-400">/10</span>
-          </div>
-          <div className="w-full bg-slate-200/60 h-2 rounded-full overflow-hidden">
-            <div
-              className="bg-slate-900 h-full rounded-full"
-              style={{ width: `${result.communicationScore * 10}%` }}
-            />
-          </div>
+          {scoreReasons.communication && (
+            <div className="border-t border-[#141414]">
+              <button
+                onClick={() => toggleScore("communication")}
+                className="w-full flex items-center justify-between px-5 py-2.5 text-[11px] font-mono cursor-pointer transition-all duration-200 text-zinc-500 hover:text-white hover:bg-[#111]"
+              >
+                <span className="flex items-center gap-1.5">
+                  <BarChart3 className="h-3 w-3" />
+                  Score Breakdown
+                </span>
+                {expandedScores.communication ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+              <div
+                className="overflow-hidden transition-all duration-300 ease-in-out"
+                style={{ maxHeight: expandedScores.communication ? "400px" : "0px", opacity: expandedScores.communication ? 1 : 0 }}
+              >
+                <div className="px-5 py-3.5 text-xs text-zinc-300 leading-relaxed bg-[#080808] border-t border-[#111] font-sans">
+                  {scoreReasons.communication}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Main Feedback & General Assessment */}
-      <div className="border border-slate-100 rounded-2xl p-5 md:p-6 bg-slate-50/30">
-        <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-          <FileText className="h-4 w-4 text-slate-500" />
-          Evaluator's Feedback & Recommendation
-        </h4>
-        <p className="text-slate-600 text-sm leading-relaxed whitespace-pre-line">
-          {mainFeedback || "No general feedback was provided."}
-        </p>
+      {/* ═══ EVALUATOR SUMMARY ═══ */}
+      <div className="px-6 md:px-8 py-6 border-b border-[#141414]">
+        <div className="bg-[#0d0d0d] border border-[#1a1a1a] rounded-xl p-5 md:p-6">
+          <h4 className="text-xs font-mono text-zinc-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <FileText className="h-4 w-4 text-zinc-500" />
+            Evaluator Summary & Assessment
+          </h4>
+          <p className="text-zinc-300 text-[13px] leading-[1.7] whitespace-pre-line font-sans">
+            {scoreReasons.generalAssessment || "No general feedback was provided."}
+          </p>
+        </div>
       </div>
 
-      {/* Strengths & Weaknesses Column */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {/* ═══ STRENGTHS & WEAKNESSES ═══ */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-0 border-b border-[#141414]">
         {/* Strengths */}
-        <div className="border border-emerald-100 bg-emerald-50/20 rounded-2xl p-5">
-          <h4 className="text-sm font-bold text-emerald-800 uppercase tracking-wider mb-4 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+        <div className="px-6 md:px-8 py-6 md:border-r border-b md:border-b-0 border-[#141414]">
+          <h4 className="text-xs font-mono text-zinc-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             Key Strengths
+            <span className="ml-auto text-[9px] font-mono text-emerald-500/80 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+              VERIFIED
+            </span>
           </h4>
           <ul className="space-y-3">
             {Array.isArray(result.strengths) && result.strengths.length > 0 ? (
               result.strengths.map((str, idx) => (
                 <li
                   key={idx}
-                  className="flex gap-2.5 items-start text-xs md:text-sm text-slate-700 leading-relaxed"
+                  className="flex gap-3 items-start text-[13px] text-zinc-300 leading-relaxed"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 mt-2" />
                   {str}
                 </li>
               ))
             ) : (
-              <li className="text-sm text-slate-400 italic">
-                No specific strengths listed.
+              <li className="text-xs text-zinc-600 italic font-mono">
+                No specific strengths recorded.
               </li>
             )}
           </ul>
         </div>
 
         {/* Weaknesses */}
-        <div className="border border-amber-100 bg-amber-50/20 rounded-2xl p-5">
-          <h4 className="text-sm font-bold text-amber-800 uppercase tracking-wider mb-4 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
+        <div className="px-6 md:px-8 py-6">
+          <h4 className="text-xs font-mono text-zinc-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-500" />
             Areas to Improve
+            <span className="ml-auto text-[9px] font-mono text-amber-500/80 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+              ACTIONABLE
+            </span>
           </h4>
           <ul className="space-y-3">
             {Array.isArray(result.weaknesses) &&
-            result.weaknesses.length > 0 ? (
+              result.weaknesses.length > 0 ? (
               result.weaknesses.map((weak, idx) => (
                 <li
                   key={idx}
-                  className="flex gap-2.5 items-start text-xs md:text-sm text-slate-700 leading-relaxed"
+                  className="flex gap-3 items-start text-[13px] text-zinc-300 leading-relaxed"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-2" />
                   {weak}
                 </li>
               ))
             ) : (
-              <li className="text-sm text-slate-400 italic">
-                No developmental areas listed.
+              <li className="text-xs text-zinc-600 italic font-mono">
+                No developmental areas recorded.
               </li>
             )}
           </ul>
         </div>
       </div>
 
-      {/* Improvement Plan (Stepped Layout) */}
-      {parsedImprovementPlan.length > 0 && (
-        <div className="border border-indigo-100/80 bg-indigo-50/10 rounded-2xl p-5 md:p-6">
-          <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-5 flex items-center gap-2">
-            <Award className="h-4 w-4 text-indigo-500" />
-            Actionable Improvement Plan
+      {/* ═══ IMPROVEMENT PLAN ═══ */}
+      {scoreReasons.improvementPlan.length > 0 && (
+        <div className="px-6 md:px-8 py-6 border-b border-[#141414]">
+          <h4 className="text-xs font-mono text-zinc-300 uppercase tracking-wider mb-5 flex items-center gap-2">
+            <TrendingUp className="h-4 w-4 text-sky-500" />
+            Recommended Roadmap
           </h4>
-          <div className="flex flex-col gap-4">
-            {parsedImprovementPlan.map((step, idx) => (
-              <div key={idx} className="flex gap-4 items-start">
-                <span className="flex items-center justify-center w-6 h-6 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold shrink-0 mt-0.5">
-                  {idx + 1}
+          <div className="flex flex-col gap-3">
+            {scoreReasons.improvementPlan.map((step, idx) => (
+              <div
+                key={idx}
+                className="flex gap-3.5 items-start group"
+              >
+                <span className="flex items-center justify-center w-6 h-6 rounded-md bg-[#111] border border-[#1a1a1a] text-zinc-400 text-[10px] font-mono shrink-0 mt-0.5 group-hover:bg-[#1a1a1a] group-hover:text-white group-hover:border-[#333] transition-all duration-200">
+                  {String(idx + 1).padStart(2, "0")}
                 </span>
-                <p className="text-slate-600 text-sm leading-relaxed">{step}</p>
+                <p className="text-zinc-300 text-[13px] leading-relaxed">{step}</p>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Persisted Dialogue Logs Accordion */}
-      <div className="border border-slate-200/60 rounded-2xl overflow-hidden">
+      {/* ═══ SESSION TRANSCRIPT ═══ */}
+      <div className="border-b border-[#141414]">
         <button
           onClick={() => setShowLogs(!showLogs)}
-          className="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100/80 transition-colors text-slate-700 text-left font-bold text-sm cursor-pointer"
+          className="w-full flex items-center justify-between px-6 md:px-8 py-4 hover:bg-[#0d0d0d] transition-colors text-zinc-400 text-left font-mono text-xs cursor-pointer"
         >
-          <span className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-slate-500" />
-            View Complete Dialogue Transcript ({messages.length} exchanges)
+          <span className="flex items-center gap-2.5">
+            <MessageSquare className="h-4 w-4 text-zinc-500" />
+            Session Transcript Logs
+            <span className="text-[10px] text-zinc-600 bg-[#111] border border-[#1a1a1a] px-2 py-0.5 rounded-full">
+              {messages.length} exchanges
+            </span>
           </span>
-          <span className="text-slate-400 text-xs font-mono">
-            {showLogs ? "Hide" : "Show"}
+          <span className="text-zinc-600 text-[10px] font-mono px-2 py-0.5 rounded bg-[#111] border border-[#1a1a1a]">
+            {showLogs ? "COLLAPSE" : "EXPAND"}
           </span>
         </button>
 
-        {showLogs && (
-          <div className="p-4 border-t border-slate-100 flex flex-col gap-4 max-h-[300px] overflow-y-auto bg-slate-50/30">
+        <div
+          className="overflow-hidden transition-all duration-300"
+          style={{ maxHeight: showLogs ? "400px" : "0px" }}
+        >
+          <div className="px-6 md:px-8 pb-5 flex flex-col gap-3 max-h-[320px] overflow-y-auto">
             {messages.length === 0 ? (
-              <p className="text-sm text-slate-400 text-center py-6">
-                No conversational exchanges recorded in this session.
+              <p className="text-xs text-zinc-600 font-mono text-center py-6">
+                No conversational transcript recorded in this session.
               </p>
             ) : (
               messages.map((m) => (
                 <div
                   key={m.id}
-                  className={`flex flex-col max-w-[85%] rounded-2xl px-4 py-3 shadow-xs border ${
-                    m.role === "user"
-                      ? "self-end bg-slate-900 border-slate-900 text-white rounded-tr-none"
-                      : "self-start bg-slate-100/80 border-slate-200/50 text-slate-800 rounded-tl-none"
-                  }`}
+                  className={`flex flex-col max-w-[85%] rounded-xl p-3.5 border text-xs leading-relaxed ${m.role === "user"
+                    ? "self-end bg-[#111] border-[#222] text-white"
+                    : "self-start bg-[#080808] border-[#1a1a1a] text-zinc-300"
+                    }`}
                 >
-                  <div className="flex items-center gap-2 mb-1 justify-between">
+                  <div className="flex items-center gap-2 mb-1.5 justify-between">
                     <span
-                      className={`text-[9px] font-bold uppercase tracking-wider ${
-                        m.role === "user" ? "text-slate-300" : "text-slate-500"
-                      }`}
+                      className={`text-[9px] font-mono uppercase tracking-wider ${m.role === "user" ? "text-zinc-400" : "text-zinc-600"
+                        }`}
                     >
                       {m.role === "user" ? "Candidate" : "Interviewer AI"}
                     </span>
-                    <span className="text-[9px] text-slate-400">
+                    <span className="text-[9px] font-mono text-zinc-600">
                       {new Date(m.createdAt).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
                     </span>
                   </div>
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                    {m.text}
-                  </p>
+                  <p className="whitespace-pre-wrap">{m.text}</p>
                 </div>
               ))
             )}
           </div>
-        )}
+        </div>
       </div>
 
-      {/* Navigation / Actions */}
-      <div className="flex flex-col sm:flex-row gap-4 border-t border-slate-100 pt-6 mt-2">
+      {/* ═══ ACTIONS ═══ */}
+      <div className="flex flex-col sm:flex-row gap-3 px-6 md:px-8 py-5 bg-[#080808]">
         <Link
           to="/"
-          className="flex-1 flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3.5 px-6 rounded-xl transition-all duration-200 cursor-pointer text-sm"
+          className="flex-1 flex items-center justify-center gap-2 bg-[#111] hover:bg-[#1a1a1a] text-zinc-400 hover:text-white border border-[#1a1a1a] hover:border-[#333] font-medium py-3 px-5 rounded-xl transition-all duration-200 cursor-pointer text-xs"
         >
           <Home className="h-4 w-4" />
-          Back to Dashboard
+          Dashboard
         </Link>
         <button
           onClick={handleRetake}
           disabled={restarting}
-          className="flex-1 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-6 rounded-xl transition-all duration-200 cursor-pointer text-sm text-center disabled:opacity-50"
+          className="flex-1 flex items-center justify-center gap-2 bg-white hover:bg-zinc-200 text-black font-semibold py-3 px-5 rounded-xl transition-all duration-200 cursor-pointer text-xs disabled:opacity-50"
         >
           {restarting ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
